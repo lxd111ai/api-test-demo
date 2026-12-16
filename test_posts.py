@@ -78,3 +78,37 @@ def test_get_multiple_posts(session, base_url, post_id):
     data = resp.json()
     assert data["id"] == post_id
     assert "title" in data
+
+
+# 7. 异常场景：查询不存在的资源，应返回 404
+def test_get_nonexistent_post(session, base_url):
+    resp = session.get(f"{base_url}/posts/999999")
+    assert resp.status_code == 404
+
+    data = resp.json()
+    assert isinstance(data, dict)
+    assert data == {}
+
+
+# 8. 边界/异常：POST 空对象，观察 mock 接口行为
+def test_create_post_with_empty_body(session, base_url):
+    resp = session.post(f"{base_url}/posts", json={})
+    assert resp.status_code == 201  # JSONPlaceholder 不校验字段，仍返回 201
+
+    data = resp.json()
+    assert "id" in data
+    # 说明：真实业务接口这里应返回 400/422，并校验必填字段；
+    # JSONPlaceholder 是模拟接口，不提供字段校验，因此记录其实际行为。
+    assert "title" not in data
+
+
+# 9. 查询参数过滤：按 userId 查询，返回列表内字段应符合条件
+@pytest.mark.parametrize("user_id", [1, 2])
+def test_filter_posts_by_user(session, base_url, user_id):
+    resp = session.get(f"{base_url}/posts", params={"userId": user_id})
+    assert resp.status_code == 200
+
+    data = resp.json()
+    assert isinstance(data, list)
+    assert len(data) > 0
+    assert all(item["userId"] == user_id for item in data)
