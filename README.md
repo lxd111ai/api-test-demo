@@ -25,6 +25,16 @@
 - 查询参数过滤：按 userId 过滤并校验列表字段
 - 边界观察：空请求体在 mock 接口下的实际行为及与真实业务的差异
 
+## 在线测试报告
+- Allure 报告：https://lxd111ai.github.io/api-test-demo/
+- 每次 push 到 main 分支后，由 GitHub Actions 自动运行测试并更新报告。
+
+## 持续集成
+- 使用 GitHub Actions 在 Ubuntu 环境自动安装依赖并执行 pytest
+- 自动生成 Allure HTML 报告并部署到 GitHub Pages
+
+![API Tests](https://github.com/lxd111ai/api-test-demo/actions/workflows/api-tests.yml/badge.svg)
+
 ## 运行方式
 ```bash
 pip install -r requirements.txt
