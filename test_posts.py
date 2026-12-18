@@ -8,8 +8,6 @@ pytestmark = [
     pytest.mark.nondestructive,
     allure.feature("帖子接口测试"),
 ]
-
-
 # 1. 查询列表
 @allure.story("查询列表")
 @allure.title("GET /posts 返回列表且字段完整")
