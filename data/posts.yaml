@@ -1,0 +1,17 @@
+create_posts:
+  - title: "study pytest"
+    body: "practice api automation"
+    userId: 1
+  - title: "yaml data driven"
+    body: "load test data from file"
+    userId: 2
+
+update_post:
+  id: 1
+  title: "updated from yaml"
+  body: "updated body"
+  userId: 1
+
+filter_users:
+  - 1
+  - 2

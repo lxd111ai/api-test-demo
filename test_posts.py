@@ -1,5 +1,8 @@
 import pytest
 import allure
+from utils.data_loader import load_yaml
+
+POSTS_DATA = load_yaml("posts.yaml")
 
 pytestmark = [
     pytest.mark.nondestructive,
@@ -35,16 +38,12 @@ def test_get_single_post(session, base_url):
 
 # 3. 新增
 @allure.story("新增")
-@allure.title("POST /posts 创建帖子成功")
-def test_create_post(session, base_url):
-    payload = {
-        "title": "study pytest",
-        "body": "practice api automation",
-        "userId": 1
-    }
-    resp = session.post(f"{base_url}/posts", json=payload)
+@allure.title("POST /posts 创建帖子成功（YAML 数据驱动）")
+@pytest.mark.parametrize("payload", POSTS_DATA["create_posts"])
+def test_create_post(session, base_url, payload):
+    with allure.step("发送 POST /posts 请求"):
+        resp = session.post(f"{base_url}/posts", json=payload)
     assert resp.status_code == 201
-
     data = resp.json()
     assert "id" in data
     assert data["title"] == payload["title"]
@@ -53,19 +52,13 @@ def test_create_post(session, base_url):
 
 # 4. 修改
 @allure.story("修改")
-@allure.title("PUT /posts/1 修改帖子成功")
+@allure.title("PUT /posts/1 修改帖子成功（YAML 数据驱动）")
 def test_update_post(session, base_url):
-    payload = {
-        "id": 1,
-        "title": "updated title",
-        "body": "updated body",
-        "userId": 1
-    }
-    resp = session.put(f"{base_url}/posts/1", json=payload)
+    payload = POSTS_DATA["update_post"]
+    with allure.step("发送 PUT /posts/1 请求"):
+        resp = session.put(f"{base_url}/posts/1", json=payload)
     assert resp.status_code == 200
-
-    data = resp.json()
-    assert data["title"] == "updated title"
+    assert resp.json()["title"] == payload["title"]
 
 
 # 5. 删除
@@ -125,9 +118,7 @@ def test_create_post_with_empty_body(session, base_url):
 
 
 # 9. 查询参数过滤：按 userId 查询，返回列表内字段应符合条件
-@allure.story("查询参数过滤")
-@allure.title("GET /posts?userId={user_id} 按用户过滤")
-@pytest.mark.parametrize("user_id", [1, 2])
+@pytest.mark.parametrize("user_id", POSTS_DATA["filter_users"])
 def test_filter_posts_by_user(session, base_url, user_id):
     resp = session.get(f"{base_url}/posts", params={"userId": user_id})
     assert resp.status_code == 200
