@@ -1,0 +1,1 @@
+INFO     api-test:post_api.py:33 PUT /posts/1 -> 200
