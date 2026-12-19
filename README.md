@@ -12,6 +12,12 @@
 - `conftest.py`：Base URL 与 Session fixture
 - `test_posts.py`：接口测试用例
 - `demo_requests.py`：最初的单接口练习脚本
+- `api/post_api.py`：接口请求封装
+- `utils/data_loader.py`：YAML 数据读取
+- `utils/logger.py`：日志输出
+- `conftest.py`：Session、base_url、post_api fixture
+- `test_posts.py`：测试用例
+- `data/posts.yaml`：测试数据
 
 ## 覆盖内容
 - GET 列表 / 单条查询

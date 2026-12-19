@@ -3,6 +3,13 @@ import requests
 
 BASE_URL = "https://jsonplaceholder.typicode.com"
 
+from api.post_api import PostApi
+
+
+@pytest.fixture(scope="session")
+def post_api(session, base_url):
+    return PostApi(session, base_url)
+
 
 @pytest.fixture(scope="session")
 def base_url():
