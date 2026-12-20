@@ -5,9 +5,10 @@ logger = get_logger()
 
 
 class PostApi:
-    def __init__(self, session, base_url):
+    def __init__(self, session, base_url, timeout=(3, 10)):
         self.session = session
         self.base_url = base_url
+        self.timeout = timeout
 
     def get_posts(self):
         with allure.step("GET /posts"):
@@ -46,3 +47,4 @@ class PostApi:
             )
         logger.info("GET /posts?userId=%s -> %s", user_id, resp.status_code)
         return resp
+

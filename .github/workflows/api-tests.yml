@@ -43,6 +43,10 @@ jobs:
           allure --version
 
       - name: Run pytest with Allure results
+        env:
+          API_BASE_URL: https://jsonplaceholder.typicode.com
+          API_CONNECT_TIMEOUT: "3"
+          API_READ_TIMEOUT: "10"
         run: |
           pytest --alluredir=./allure-results --clean-alluredir -v
 
