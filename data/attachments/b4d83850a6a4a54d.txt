@@ -1,0 +1,1 @@
+2026-12-20 11:07:30,872 | INFO | api-test | POST /posts -> 201
