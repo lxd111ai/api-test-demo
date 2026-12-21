@@ -12,15 +12,30 @@
 
 
 ## 项目结构
-- `conftest.py`：Base URL 与 Session fixture
-- `test_posts.py`：接口测试用例
-- `demo_requests.py`：最初的单接口练习脚本
-- `api/post_api.py`：接口请求封装
-- `utils/data_loader.py`：YAML 数据读取
-- `utils/logger.py`：日志输出
-- `conftest.py`：Session、base_url、post_api fixture
-- `test_posts.py`：测试用例
-- `data/posts.yaml`：测试数据
+
+```text
+api-test-demo/
+├── .github/workflows/api-tests.yml   # GitHub Actions CI 配置
+├── api/post_api.py                   # 接口请求封装
+├── config/settings.py                # 环境变量与超时配置
+├── utils/data_loader.py              # YAML 数据读取
+├── utils/logger.py                   # 日志输出
+├── data/posts.yaml                   # 测试数据
+├── docs/                             # 测试文档
+│   ├── test_design.md                # 接口测试用例设计
+│   ├── sql_notes.md                  # SQL 测试笔记
+│   ├── linux_notes.md                # Linux 测试笔记
+│   ├── bug_report_template.md        # 缺陷单模板
+│   ├── bug_report_example.md         # 缺陷单演练示例
+│   └── test_report_example.md        # 测试报告示例
+├── conftest.py                       # Session、base_url、post_api fixture
+├── test_posts.py                     # 接口自动化测试用例
+├── demo_requests.py                  # 最初的单接口练习脚本
+├── sql_practice.py                   # SQL 练习脚本
+├── pytest.ini                        # pytest 配置与自定义 marker
+├── requirements.txt                  # 项目依赖
+├── api-test-demo.postman_collection.json  # Postman 接口集合
+└── README.md
 ## 环境配置
 默认使用 JSONPlaceholder，可通过环境变量切换基础地址：
 ```powershell
