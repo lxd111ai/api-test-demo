@@ -1,0 +1,1 @@
+2026-12-21 06:49:12,674 | INFO | api-test | DELETE /posts/1 -> 200

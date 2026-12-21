@@ -1,0 +1,1 @@
+2026-12-21 06:49:12,803 | INFO | api-test | GET /posts?userId=1 -> 200
