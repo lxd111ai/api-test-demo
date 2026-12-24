@@ -36,6 +36,8 @@ api-test-demo/
 ├── requirements.txt                  # 项目依赖
 ├── api-test-demo.postman_collection.json  # Postman 接口集合
 └── README.md
+├── mini_service/app.py              # 本地 Flask + SQLite mini 被测服务
+├── test_mini_service.py             # 本地服务鉴权/校验/落库断言用例
 ## 环境配置
 默认使用 JSONPlaceholder，可通过环境变量切换基础地址：
 ```powershell
@@ -78,3 +80,25 @@ pytest -v
 ```bash
 pip install -r requirements.txt
 pytest -vs
+
+```
+## 本地 mini 被测服务（Flask + SQLite）
+
+公开的 JSONPlaceholder 是 mock 接口，不鉴权、不校验字段、不落库，因此 401/403/422、越权和数据库副作用此前只停留在用例设计中。为把这些规则落地为可执行自动化测试，项目内新增了一个本地 Flask + SQLite mini 被测服务。
+
+### 服务能力与覆盖场景
+- **401 未认证**：未携带或携带无效 `Authorization: Bearer <token>` 返回 401
+- **403 越权**：Token 对应用户与请求体/查询参数 `userId` 不一致时返回 403
+- **422 参数校验**：缺少 `title`/`body`/`userId` 或类型非法时返回 422
+- **201 / 200 / 404 主流程**：创建帖子、查询单条、按 `userId` 过滤列表、查询不存在资源返回 404
+- **数据库落库断言**：创建成功后直接查询 SQLite `posts` 表，校验 `title`/`body`/`user_id` 真正持久化
+- **数据隔离**：测试通过 `/_reset` 在每个用例前清空表，避免用例间数据污染
+
+### 测试账号（Token）
+- `Authorization: Bearer test-token` → 用户 1
+- `Authorization: Bearer user2-token` → 用户 2
+
+### 启动服务
+安装依赖（若未安装 Flask）：
+```powershell
+pip install flask

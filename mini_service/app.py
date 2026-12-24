@@ -1,0 +1,198 @@
+import os
+import sqlite3
+from pathlib import Path
+
+from flask import Flask, g, jsonify, request
+
+BASE_DIR = Path(__file__).resolve().parent
+DB_PATH = Path(os.getenv("MINI_DB_PATH", BASE_DIR / "posts.db"))
+
+# token -> 用户 ID，用于本地模拟鉴权与越权
+TOKEN_USER_MAP = {
+    "test-token": 1,
+    "user2-token": 2,
+}
+
+app = Flask(__name__)
+app.json.ensure_ascii = False
+
+
+def get_db():
+    if "db" not in g:
+        conn = sqlite3.connect(DB_PATH)
+        conn.row_factory = sqlite3.Row
+        g.db = conn
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_exception=None):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS posts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            title TEXT NOT NULL,
+            body TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+
+def get_current_user_id():
+    auth = request.headers.get("Authorization", "")
+    if not auth.startswith("Bearer "):
+        return None
+    token = auth.split(" ", 1)[1].strip()
+    return TOKEN_USER_MAP.get(token)
+
+
+def require_auth():
+    user_id = get_current_user_id()
+    if user_id is None:
+        return None, (jsonify({"error": "unauthorized"}), 401)
+    return user_id, None
+
+
+@app.route("/posts", methods=["POST"])
+def create_post():
+    current_user_id, error = require_auth()
+    if error:
+        return error
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "request body must be a JSON object"}), 400
+
+    title = data.get("title")
+    body = data.get("body")
+    user_id = data.get("userId")
+
+    if not isinstance(title, str) or not title.strip():
+        return jsonify({"error": "title is required"}), 422
+
+    if not isinstance(body, str) or not body.strip():
+        return jsonify({"error": "body is required"}), 422
+
+    if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
+        return jsonify({"error": "userId must be a positive integer"}), 422
+
+    # 越权规则：token 对应用户与请求体 userId 不一致 -> 403
+    if user_id != current_user_id:
+        return jsonify({"error": "forbidden: userId does not match token user"}), 403
+
+    db = get_db()
+    cursor = db.execute(
+        "INSERT INTO posts (user_id, title, body) VALUES (?, ?, ?)",
+        (user_id, title.strip(), body.strip()),
+    )
+    db.commit()
+    post_id = cursor.lastrowid
+
+    return (
+        jsonify(
+            {
+                "id": post_id,
+                "userId": user_id,
+                "title": title.strip(),
+                "body": body.strip(),
+            }
+        ),
+        201,
+    )
+
+
+@app.route("/posts/<int:post_id>", methods=["GET"])
+def get_post(post_id):
+    current_user_id, error = require_auth()
+    if error:
+        return error
+
+    db = get_db()
+    row = db.execute(
+        "SELECT id, user_id, title, body FROM posts WHERE id = ?",
+        (post_id,),
+    ).fetchone()
+
+    if row is None:
+        return jsonify({"error": "post not found"}), 404
+
+    return jsonify(
+        {
+            "id": row["id"],
+            "userId": row["user_id"],
+            "title": row["title"],
+            "body": row["body"],
+        }
+    ), 200
+
+
+@app.route("/posts", methods=["GET"])
+def list_posts():
+    current_user_id, error = require_auth()
+    if error:
+        return error
+
+    user_id_str = request.args.get("userId")
+
+    if user_id_str is not None:
+        try:
+            filter_user_id = int(user_id_str)
+        except ValueError:
+            return jsonify({"error": "userId must be an integer"}), 422
+
+        if filter_user_id <= 0:
+            return jsonify({"error": "userId must be positive"}), 422
+
+        # 越权查询别人数据 -> 403
+        if filter_user_id != current_user_id:
+            return jsonify(
+                {"error": "forbidden: cannot query other user's posts"}
+            ), 403
+
+        rows = get_db().execute(
+            "SELECT id, user_id, title, body FROM posts WHERE user_id = ? ORDER BY id",
+            (filter_user_id,),
+        ).fetchall()
+    else:
+        rows = get_db().execute(
+            "SELECT id, user_id, title, body FROM posts ORDER BY id"
+        ).fetchall()
+
+    return jsonify(
+        [
+            {
+                "id": row["id"],
+                "userId": row["user_id"],
+                "title": row["title"],
+                "body": row["body"],
+            }
+            for row in rows
+        ]
+    ), 200
+
+
+# 仅用于本地测试时快速清空数据
+@app.route("/_reset", methods=["POST"])
+def reset():
+    db = get_db()
+    db.execute("DELETE FROM posts")
+    db.execute("DELETE FROM sqlite_sequence WHERE name='posts'")
+    db.commit()
+    return jsonify({"ok": True}), 200
+
+
+if __name__ == "__main__":
+    init_db()
+    port = int(os.getenv("PORT", "5000"))
+    print(f"Mini service started at http://127.0.0.1:{port}", flush=True)
+    app.run(host="127.0.0.1", port=port, debug=False)
