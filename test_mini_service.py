@@ -128,3 +128,24 @@ def test_filter_posts_by_user():
     assert isinstance(data, list)
     assert len(data) == 2
     assert all(item["userId"] == 1 for item in data)
+
+
+@allure.story("鉴权")
+@allure.title("未带 Token 查询单条帖子返回 401")
+def test_get_post_without_token_returns_401():
+    resp = requests.get(f"{BASE_URL}/posts/1", timeout=5)
+    assert resp.status_code == 401
+    assert resp.json()["error"] == "unauthorized"
+
+
+@allure.story("越权")
+@allure.title("按 userId 查询别人帖子返回 403")
+def test_filter_other_user_posts_returns_403():
+    resp = requests.get(
+        f"{BASE_URL}/posts",
+        headers=AUTH_HEADER,
+        params={"userId": 2},
+        timeout=5,
+    )
+    assert resp.status_code == 403
+    assert "forbidden" in resp.json()["error"].lower()
