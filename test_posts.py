@@ -7,7 +7,7 @@ POSTS_DATA = load_yaml("posts.yaml")
 
 pytestmark = [
     pytest.mark.nondestructive,
-    allure.feature("帖子接口测试"),
+    allure.feature("公开 Mock 接口观察（JSONPlaceholder，不持久化）"),
 ]
 
 
