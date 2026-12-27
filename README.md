@@ -102,3 +102,10 @@ pytest -vs
 安装依赖（若未安装 Flask）：
 ```powershell
 pip install flask
+
+```
+## 协作与质量门禁
+- 功能开发使用 `feature` 分支，通过 Pull Request 合并到 `main`
+- PR 自动触发 GitHub Actions 执行接口测试；检查通过后合并
+- 合并到 `main` 后自动重新生成 Allure 报告并部署 GitHub Pages
+- `local_service` 标记用例默认不进入 CI，需本地启动 mini 服务后单独执行
