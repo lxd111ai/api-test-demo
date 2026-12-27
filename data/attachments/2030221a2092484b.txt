@@ -1,0 +1,1 @@
+INFO     api-test:post_api.py:40 DELETE /posts/1 -> 200
