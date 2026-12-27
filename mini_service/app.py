@@ -117,8 +117,7 @@ def get_post(post_id):
     if error:
         return error
 
-    db = get_db()
-    row = db.execute(
+    row = get_db().execute(
         "SELECT id, user_id, title, body FROM posts WHERE id = ?",
         (post_id,),
     ).fetchone()
@@ -126,15 +125,17 @@ def get_post(post_id):
     if row is None:
         return jsonify({"error": "post not found"}), 404
 
-    return jsonify(
-        {
-            "id": row["id"],
-            "userId": row["user_id"],
-            "title": row["title"],
-            "body": row["body"],
-        }
-    ), 200
+    if row["user_id"] != current_user_id:
+        return jsonify(
+            {"error": "forbidden: cannot access other user's post"}
+        ), 403
 
+    return jsonify({
+        "id": row["id"],
+        "userId": row["user_id"],
+        "title": row["title"],
+        "body": row["body"],
+    }), 200
 
 @app.route("/posts", methods=["GET"])
 def list_posts():
@@ -153,32 +154,30 @@ def list_posts():
         if filter_user_id <= 0:
             return jsonify({"error": "userId must be positive"}), 422
 
-        # 越权查询别人数据 -> 403
         if filter_user_id != current_user_id:
             return jsonify(
                 {"error": "forbidden: cannot query other user's posts"}
             ), 403
 
-        rows = get_db().execute(
-            "SELECT id, user_id, title, body FROM posts WHERE user_id = ? ORDER BY id",
-            (filter_user_id,),
-        ).fetchall()
+        target_user_id = filter_user_id
     else:
-        rows = get_db().execute(
-            "SELECT id, user_id, title, body FROM posts ORDER BY id"
-        ).fetchall()
+        # 不传 userId 时默认只看当前登录用户的数据
+        target_user_id = current_user_id
 
-    return jsonify(
-        [
-            {
-                "id": row["id"],
-                "userId": row["user_id"],
-                "title": row["title"],
-                "body": row["body"],
-            }
-            for row in rows
-        ]
-    ), 200
+    rows = get_db().execute(
+        "SELECT id, user_id, title, body FROM posts WHERE user_id = ? ORDER BY id",
+        (target_user_id,),
+    ).fetchall()
+
+    return jsonify([
+        {
+            "id": row["id"],
+            "userId": row["user_id"],
+            "title": row["title"],
+            "body": row["body"],
+        }
+        for row in rows
+    ]), 200
 
 
 # 仅用于本地测试时快速清空数据

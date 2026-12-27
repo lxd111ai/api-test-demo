@@ -85,7 +85,7 @@ pytest -vs
 ## 本地 mini 被测服务（Flask + SQLite）
 
 公开的 JSONPlaceholder 是 mock 接口，不鉴权、不校验字段、不落库，因此 401/403/422、越权和数据库副作用此前只停留在用例设计中。为把这些规则落地为可执行自动化测试，项目内新增了一个本地 Flask + SQLite mini 被测服务。
-
+> JSONPlaceholder 为公开 mock 接口，写操作不会真实持久化。`test_posts.py` 仅用于验证请求构造、状态码、响应结构与数据驱动；真实鉴权、越权、参数校验和落库断言以 `test_mini_service.py` + Flask/SQLite 本地服务为准。
 ### 服务能力与覆盖场景
 - **401 未认证**：未携带或携带无效 `Authorization: Bearer <token>` 返回 401
 - **403 越权**：Token 对应用户与请求体/查询参数 `userId` 不一致时返回 403
@@ -98,6 +98,13 @@ pytest -vs
 - `Authorization: Bearer test-token` → 用户 1
 - `Authorization: Bearer user2-token` → 用户 2
 
+### 本地运行本地服务用例
+
+本地跑 `local_service` 用例前，必须先启动 mini 服务（打开终端 1 保持运行）：
+
+```powershell
+python mini_service/app.py
+```
 ### 启动服务
 安装依赖（若未安装 Flask）：
 ```powershell

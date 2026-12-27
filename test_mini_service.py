@@ -1,3 +1,4 @@
+import os
 import sqlite3
 from pathlib import Path
 
@@ -6,11 +7,15 @@ import pytest
 import requests
 
 BASE_URL = "http://127.0.0.1:5000"
-DB_PATH = Path(__file__).parent / "mini_service" / "posts.db"
+DB_PATH = Path(
+    os.getenv(
+        "MINI_DB_PATH",
+        Path(__file__).parent / "mini_service" / "posts.db",
+    )
+)
 
-AUTH_HEADER = {"Authorization": "Bearer test-token"}  # 用户 1
-USER2_HEADER = {"Authorization": "Bearer user2-token"}  # 用户 2
-
+AUTH_HEADER = {"Authorization": "Bearer test-token"}   # 用户 1
+USER2_HEADER = {"Authorization": "Bearer user2-token"} # 用户 2
 
 pytestmark = [
     pytest.mark.nondestructive,
@@ -149,3 +154,53 @@ def test_filter_other_user_posts_returns_403():
     )
     assert resp.status_code == 403
     assert "forbidden" in resp.json()["error"].lower()
+
+
+@allure.story("越权读取")
+@allure.title("用户2不能读取用户1的单条帖子，返回 403")
+def test_user2_cannot_read_user1_post():
+    # 用户1先创建一条帖子
+    resp = requests.post(
+        f"{BASE_URL}/posts",
+        headers=AUTH_HEADER,
+        json={"title": "user1-private", "body": "secret", "userId": 1},
+        timeout=5,
+    )
+    assert resp.status_code == 201
+    post_id = resp.json()["id"]
+
+    # 用户2尝试读取该帖
+    resp = requests.get(
+        f"{BASE_URL}/posts/{post_id}",
+        headers=USER2_HEADER,
+        timeout=5,
+    )
+    assert resp.status_code == 403
+    assert "forbidden" in resp.json()["error"].lower()
+
+
+@allure.story("越权列表")
+@allure.title("用户2不带 userId 查询列表时，不应看到用户1的数据")
+def test_list_posts_only_returns_current_user_data():
+    # 用户1、用户2各建一条
+    requests.post(
+        f"{BASE_URL}/posts",
+        headers=AUTH_HEADER,
+        json={"title": "user1-post", "body": "b1", "userId": 1},
+        timeout=5,
+    )
+    requests.post(
+        f"{BASE_URL}/posts",
+        headers=USER2_HEADER,
+        json={"title": "user2-post", "body": "b2", "userId": 2},
+        timeout=5,
+    )
+
+    # 用户2不带 userId 查列表
+    resp = requests.get(f"{BASE_URL}/posts", headers=USER2_HEADER, timeout=5)
+    assert resp.status_code == 200
+    data = resp.json()
+
+    assert isinstance(data, list)
+    assert all(item["userId"] == 2 for item in data)
+    assert all(item["title"] != "user1-post" for item in data)
