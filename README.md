@@ -84,27 +84,42 @@ pytest -vs
 ```
 ## 本地 mini 被测服务（Flask + SQLite）
 
-公开的 JSONPlaceholder 是 mock 接口，不鉴权、不校验字段、不落库，因此 401/403/422、越权和数据库副作用此前只停留在用例设计中。为把这些规则落地为可执行自动化测试，项目内新增了一个本地 Flask + SQLite mini 被测服务。
-> JSONPlaceholder 为公开 mock 接口，写操作不会真实持久化。`test_posts.py` 仅用于验证请求构造、状态码、响应结构与数据驱动；真实鉴权、越权、参数校验和落库断言以 `test_mini_service.py` + Flask/SQLite 本地服务为准。
+公开的 JSONPlaceholder 是 Mock 接口，不鉴权、不校验字段、不落库，因此 401/403/422、越权、幂等和数据库副作用此前只停留在用例设计中。为把这些规则落地为可执行自动化测试，项目内新增了本地 Flask + SQLite mini 被测服务。
+
 ### 服务能力与覆盖场景
 - **401 未认证**：未携带或携带无效 `Authorization: Bearer <token>` 返回 401
-- **403 越权**：Token 对应用户与请求体/查询参数 `userId` 不一致时返回 403
-- **422 参数校验**：缺少 `title`/`body`/`userId` 或类型非法时返回 422
-- **201 / 200 / 404 主流程**：创建帖子、查询单条、按 `userId` 过滤列表、查询不存在资源返回 404
-- **数据库落库断言**：创建成功后直接查询 SQLite `posts` 表，校验 `title`/`body`/`user_id` 真正持久化
-- **数据隔离**：测试通过 `/_reset` 在每个用例前清空表，避免用例间数据污染
+- **403 越权**：
+  - 创建时 Token 用户与请求体 `userId` 不一致返回 403
+  - 查询单条时访问他人帖子返回 403
+  - 按 `userId` 过滤查询他人数据返回 403
+- **422 参数校验**：
+  - 缺少 `title` / `body` / `userId` 返回 422
+  - `title` 长度 > 100、`body` 长度 > 1000 返回 422
+  - `userId` 传 `"abc"`、`-1`、`true`、`1.5` 等弱类型/非法值返回 422
+- **404 / 201 / 200 主流程**：创建帖子、查询单条、列表查询、查询不存在资源返回 404
+- **列表数据隔离**：不带 `userId` 查询列表时只返回当前 Token 用户的数据
+- **409 重复冲突**：同一用户相同 `title` 重复创建返回 409，数据库只保留 1 条
+- **幂等键 Idempotency-Key**：相同用户相同 key 重放返回首次创建结果，不新增记录
+- **数据库落库断言**：创建成功后查询 SQLite `posts` 表，校验 `title`/`body`/`user_id` 真正持久化；参数错误时确认未写入
+- **JSON Schema 契约校验**：对创建、单条查询、列表查询响应做结构、类型、必填字段校验
+- **数据隔离**：测试通过 `/_reset` 在每个用例前清空 `posts` 与 `idempotency_keys`
 
 ### 测试账号（Token）
 - `Authorization: Bearer test-token` → 用户 1
 - `Authorization: Bearer user2-token` → 用户 2
 
+### 启动服务
+```powershell
+python -m pip install -r requirements.txt
+python mini_service/app.py
+```
 ### 本地运行本地服务用例
 
 本地跑 `local_service` 用例前，必须先启动 mini 服务（打开终端 1 保持运行）：
 
 ```powershell
 python mini_service/app.py
-```
+``` 
 ### 启动服务
 安装依赖（若未安装 Flask）：
 ```powershell
