@@ -3,3 +3,4 @@ requests
 allure-pytest
 PyYAML
 flask
+jsonschema

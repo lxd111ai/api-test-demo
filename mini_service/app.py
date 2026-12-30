@@ -7,11 +7,13 @@ from flask import Flask, g, jsonify, request
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = Path(os.getenv("MINI_DB_PATH", BASE_DIR / "posts.db"))
 
-# token -> 用户 ID，用于本地模拟鉴权与越权
 TOKEN_USER_MAP = {
     "test-token": 1,
     "user2-token": 2,
 }
+
+TITLE_MAX_LEN = 100
+BODY_MAX_LEN = 1000
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -41,6 +43,16 @@ def init_db():
             user_id INTEGER NOT NULL,
             title TEXT NOT NULL,
             body TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS idempotency_keys (
+            key TEXT NOT NULL,
+            user_id INTEGER NOT NULL,
+            post_id INTEGER NOT NULL,
+            PRIMARY KEY (key, user_id)
         )
         """
     )
@@ -79,32 +91,83 @@ def create_post():
 
     if not isinstance(title, str) or not title.strip():
         return jsonify({"error": "title is required"}), 422
+    title = title.strip()
+    if len(title) > TITLE_MAX_LEN:
+        return jsonify({"error": f"title length must be <= {TITLE_MAX_LEN}"}), 422
 
     if not isinstance(body, str) or not body.strip():
         return jsonify({"error": "body is required"}), 422
+    body = body.strip()
+    if len(body) > BODY_MAX_LEN:
+        return jsonify({"error": f"body length must be <= {BODY_MAX_LEN}"}), 422
 
     if not isinstance(user_id, int) or isinstance(user_id, bool) or user_id <= 0:
         return jsonify({"error": "userId must be a positive integer"}), 422
 
-    # 越权规则：token 对应用户与请求体 userId 不一致 -> 403
     if user_id != current_user_id:
         return jsonify({"error": "forbidden: userId does not match token user"}), 403
 
     db = get_db()
+    idem_key = request.headers.get("Idempotency-Key")
+
+    # 幂等键命中：返回首次创建结果，不新增记录
+    if idem_key:
+        row = db.execute(
+            """
+            SELECT p.id, p.user_id, p.title, p.body
+            FROM idempotency_keys k
+            JOIN posts p ON k.post_id = p.id
+            WHERE k.key = ? AND k.user_id = ?
+            """,
+            (idem_key, current_user_id),
+        ).fetchone()
+        if row is not None:
+            return (
+                jsonify(
+                    {
+                        "id": row["id"],
+                        "userId": row["user_id"],
+                        "title": row["title"],
+                        "body": row["body"],
+                    }
+                ),
+                201,
+            )
+
+    # 同一用户相同 title 重复创建 -> 409
+    existing = db.execute(
+        "SELECT id FROM posts WHERE user_id = ? AND title = ?",
+        (current_user_id, title),
+    ).fetchone()
+    if existing is not None:
+        return (
+            jsonify(
+                {"error": "conflict: post with same title already exists for this user"}
+            ),
+            409,
+        )
+
     cursor = db.execute(
         "INSERT INTO posts (user_id, title, body) VALUES (?, ?, ?)",
-        (user_id, title.strip(), body.strip()),
+        (current_user_id, title, body),
     )
-    db.commit()
     post_id = cursor.lastrowid
+
+    if idem_key:
+        db.execute(
+            "INSERT INTO idempotency_keys (key, user_id, post_id) VALUES (?, ?, ?)",
+            (idem_key, current_user_id, post_id),
+        )
+
+    db.commit()
 
     return (
         jsonify(
             {
                 "id": post_id,
-                "userId": user_id,
-                "title": title.strip(),
-                "body": body.strip(),
+                "userId": current_user_id,
+                "title": title,
+                "body": body,
             }
         ),
         201,
@@ -126,16 +189,23 @@ def get_post(post_id):
         return jsonify({"error": "post not found"}), 404
 
     if row["user_id"] != current_user_id:
-        return jsonify(
-            {"error": "forbidden: cannot access other user's post"}
-        ), 403
+        return (
+            jsonify({"error": "forbidden: cannot access other user's post"}),
+            403,
+        )
 
-    return jsonify({
-        "id": row["id"],
-        "userId": row["user_id"],
-        "title": row["title"],
-        "body": row["body"],
-    }), 200
+    return (
+        jsonify(
+            {
+                "id": row["id"],
+                "userId": row["user_id"],
+                "title": row["title"],
+                "body": row["body"],
+            }
+        ),
+        200,
+    )
+
 
 @app.route("/posts", methods=["GET"])
 def list_posts():
@@ -155,13 +225,13 @@ def list_posts():
             return jsonify({"error": "userId must be positive"}), 422
 
         if filter_user_id != current_user_id:
-            return jsonify(
-                {"error": "forbidden: cannot query other user's posts"}
-            ), 403
+            return (
+                jsonify({"error": "forbidden: cannot query other user's posts"}),
+                403,
+            )
 
         target_user_id = filter_user_id
     else:
-        # 不传 userId 时默认只看当前登录用户的数据
         target_user_id = current_user_id
 
     rows = get_db().execute(
@@ -169,22 +239,27 @@ def list_posts():
         (target_user_id,),
     ).fetchall()
 
-    return jsonify([
-        {
-            "id": row["id"],
-            "userId": row["user_id"],
-            "title": row["title"],
-            "body": row["body"],
-        }
-        for row in rows
-    ]), 200
+    return (
+        jsonify(
+            [
+                {
+                    "id": row["id"],
+                    "userId": row["user_id"],
+                    "title": row["title"],
+                    "body": row["body"],
+                }
+                for row in rows
+            ]
+        ),
+        200,
+    )
 
 
-# 仅用于本地测试时快速清空数据
 @app.route("/_reset", methods=["POST"])
 def reset():
     db = get_db()
     db.execute("DELETE FROM posts")
+    db.execute("DELETE FROM idempotency_keys")
     db.execute("DELETE FROM sqlite_sequence WHERE name='posts'")
     db.commit()
     return jsonify({"ok": True}), 200

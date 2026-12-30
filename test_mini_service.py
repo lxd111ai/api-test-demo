@@ -3,6 +3,7 @@ import sqlite3
 from pathlib import Path
 
 import allure
+import jsonschema
 import pytest
 import requests
 
@@ -10,12 +11,36 @@ BASE_URL = "http://127.0.0.1:5000"
 DB_PATH = Path(
     os.getenv(
         "MINI_DB_PATH",
-        Path(__file__).parent / "mini_service" / "posts.db",
+        Path(__file__).resolve().parent / "mini_service" / "posts.db",
     )
-)
+).resolve()
 
-AUTH_HEADER = {"Authorization": "Bearer test-token"}   # 用户 1
-USER2_HEADER = {"Authorization": "Bearer user2-token"} # 用户 2
+AUTH_HEADER = {"Authorization": "Bearer test-token"}    # 用户 1
+USER2_HEADER = {"Authorization": "Bearer user2-token"}  # 用户 2
+
+POST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "integer", "minimum": 1},
+        "userId": {"type": "integer", "minimum": 1},
+        "title": {"type": "string", "minLength": 1, "maxLength": 100},
+        "body": {"type": "string", "minLength": 1, "maxLength": 1000},
+    },
+    "required": ["id", "userId", "title", "body"],
+    "additionalProperties": False,
+}
+
+POST_LIST_SCHEMA = {
+    "type": "array",
+    "items": POST_SCHEMA,
+}
+
+ERROR_SCHEMA = {
+    "type": "object",
+    "properties": {"error": {"type": "string", "minLength": 1}},
+    "required": ["error"],
+    "additionalProperties": False,
+}
 
 pytestmark = [
     pytest.mark.nondestructive,
@@ -23,12 +48,17 @@ pytestmark = [
     allure.feature("本地 mini 服务接口测试"),
 ]
 
+
 @pytest.fixture(autouse=True)
 def reset_data():
-    """每个用例前清空 posts 表，保证数据隔离"""
     resp = requests.post(f"{BASE_URL}/_reset", timeout=5)
     assert resp.status_code == 200, "mini 服务未启动或重置失败"
     yield
+
+
+def count_posts_in_db() -> int:
+    with sqlite3.connect(DB_PATH) as conn:
+        return conn.execute("SELECT COUNT(*) FROM posts").fetchone()[0]
 
 
 @allure.story("鉴权")
@@ -40,6 +70,7 @@ def test_create_post_without_token_returns_401():
         timeout=5,
     )
     assert resp.status_code == 401
+    jsonschema.validate(resp.json(), ERROR_SCHEMA)
     assert resp.json()["error"] == "unauthorized"
 
 
@@ -53,6 +84,7 @@ def test_create_post_missing_title_returns_422():
         timeout=5,
     )
     assert resp.status_code == 422
+    jsonschema.validate(resp.json(), ERROR_SCHEMA)
     assert "title" in resp.json()["error"]
 
 
@@ -66,6 +98,7 @@ def test_create_post_cross_user_returns_403():
         timeout=5,
     )
     assert resp.status_code == 403
+    jsonschema.validate(resp.json(), ERROR_SCHEMA)
     assert "forbidden" in resp.json()["error"].lower()
 
 
@@ -81,11 +114,11 @@ def test_create_post_success_and_db_persisted():
     )
     assert resp.status_code == 201
     data = resp.json()
+    jsonschema.validate(data, POST_SCHEMA)
     assert data["title"] == payload["title"]
     assert data["body"] == payload["body"]
     assert data["userId"] == 1
 
-    # 数据库断言：确认真的写入 SQLite
     with sqlite3.connect(DB_PATH) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
@@ -108,6 +141,7 @@ def test_get_nonexistent_post_returns_404():
         timeout=5,
     )
     assert resp.status_code == 404
+    jsonschema.validate(resp.json(), ERROR_SCHEMA)
     assert resp.json()["error"] == "post not found"
 
 
@@ -130,6 +164,7 @@ def test_filter_posts_by_user():
     )
     assert resp.status_code == 200
     data = resp.json()
+    jsonschema.validate(data, POST_LIST_SCHEMA)
     assert isinstance(data, list)
     assert len(data) == 2
     assert all(item["userId"] == 1 for item in data)
@@ -140,6 +175,7 @@ def test_filter_posts_by_user():
 def test_get_post_without_token_returns_401():
     resp = requests.get(f"{BASE_URL}/posts/1", timeout=5)
     assert resp.status_code == 401
+    jsonschema.validate(resp.json(), ERROR_SCHEMA)
     assert resp.json()["error"] == "unauthorized"
 
 
@@ -153,13 +189,13 @@ def test_filter_other_user_posts_returns_403():
         timeout=5,
     )
     assert resp.status_code == 403
+    jsonschema.validate(resp.json(), ERROR_SCHEMA)
     assert "forbidden" in resp.json()["error"].lower()
 
 
 @allure.story("越权读取")
 @allure.title("用户2不能读取用户1的单条帖子，返回 403")
 def test_user2_cannot_read_user1_post():
-    # 用户1先创建一条帖子
     resp = requests.post(
         f"{BASE_URL}/posts",
         headers=AUTH_HEADER,
@@ -169,20 +205,19 @@ def test_user2_cannot_read_user1_post():
     assert resp.status_code == 201
     post_id = resp.json()["id"]
 
-    # 用户2尝试读取该帖
     resp = requests.get(
         f"{BASE_URL}/posts/{post_id}",
         headers=USER2_HEADER,
         timeout=5,
     )
     assert resp.status_code == 403
+    jsonschema.validate(resp.json(), ERROR_SCHEMA)
     assert "forbidden" in resp.json()["error"].lower()
 
 
 @allure.story("越权列表")
 @allure.title("用户2不带 userId 查询列表时，不应看到用户1的数据")
 def test_list_posts_only_returns_current_user_data():
-    # 用户1、用户2各建一条
     requests.post(
         f"{BASE_URL}/posts",
         headers=AUTH_HEADER,
@@ -196,11 +231,96 @@ def test_list_posts_only_returns_current_user_data():
         timeout=5,
     )
 
-    # 用户2不带 userId 查列表
     resp = requests.get(f"{BASE_URL}/posts", headers=USER2_HEADER, timeout=5)
     assert resp.status_code == 200
     data = resp.json()
-
+    jsonschema.validate(data, POST_LIST_SCHEMA)
     assert isinstance(data, list)
     assert all(item["userId"] == 2 for item in data)
     assert all(item["title"] != "user1-post" for item in data)
+
+
+@allure.story("重复提交")
+@allure.title("同一用户相同 title 重复创建返回 409 且数据库只有一条")
+def test_duplicate_title_returns_409_and_db_has_one_row():
+    payload = {"title": "dup-title", "body": "body-1", "userId": 1}
+
+    resp1 = requests.post(f"{BASE_URL}/posts", headers=AUTH_HEADER, json=payload, timeout=5)
+    assert resp1.status_code == 201
+
+    resp2 = requests.post(f"{BASE_URL}/posts", headers=AUTH_HEADER, json=payload, timeout=5)
+    assert resp2.status_code == 409
+    jsonschema.validate(resp2.json(), ERROR_SCHEMA)
+    assert "conflict" in resp2.json()["error"].lower()
+
+    assert count_posts_in_db() == 1
+
+
+@allure.story("幂等性")
+@allure.title("相同 Idempotency-Key 重放返回首次结果且不新增记录")
+def test_idempotency_key_replay_returns_same_post_without_duplicate_row():
+    headers = {**AUTH_HEADER, "Idempotency-Key": "idem-001"}
+    payload = {"title": "idem-title", "body": "idem-body", "userId": 1}
+
+    resp1 = requests.post(f"{BASE_URL}/posts", headers=headers, json=payload, timeout=5)
+    assert resp1.status_code == 201
+    data1 = resp1.json()
+    jsonschema.validate(data1, POST_SCHEMA)
+
+    resp2 = requests.post(f"{BASE_URL}/posts", headers=headers, json=payload, timeout=5)
+    assert resp2.status_code == 201
+    data2 = resp2.json()
+    jsonschema.validate(data2, POST_SCHEMA)
+
+    assert data2["id"] == data1["id"]
+    assert data2["title"] == data1["title"]
+    assert count_posts_in_db() == 1
+
+
+@allure.story("边界与弱类型")
+@allure.title("字段超长或 userId 弱类型返回 422 且不落库")
+@pytest.mark.parametrize(
+    "title, body, user_id, expected_keyword",
+    [
+        ("a" * 101, "body", 1, "title"),
+        ("ok", "b" * 1001, 1, "body"),
+        ("ok", "body", "abc", "userId"),
+        ("ok", "body", -1, "userId"),
+        ("ok", "body", True, "userId"),
+        ("ok", "body", 1.5, "userId"),
+    ],
+)
+def test_boundary_and_weak_type_validation_returns_422(
+    title, body, user_id, expected_keyword
+):
+    resp = requests.post(
+        f"{BASE_URL}/posts",
+        headers=AUTH_HEADER,
+        json={"title": title, "body": body, "userId": user_id},
+        timeout=5,
+    )
+    assert resp.status_code == 422
+    body_json = resp.json()
+    jsonschema.validate(body_json, ERROR_SCHEMA)
+    assert expected_keyword.lower() in body_json["error"].lower()
+    assert count_posts_in_db() == 0
+
+
+@allure.story("响应契约")
+@allure.title("创建、单条查询与列表响应符合 JSON Schema")
+def test_response_payload_matches_json_schema():
+    payload = {"title": "schema-check", "body": "schema-body", "userId": 1}
+
+    resp = requests.post(f"{BASE_URL}/posts", headers=AUTH_HEADER, json=payload, timeout=5)
+    assert resp.status_code == 201
+    created = resp.json()
+    jsonschema.validate(created, POST_SCHEMA)
+    post_id = created["id"]
+
+    resp = requests.get(f"{BASE_URL}/posts/{post_id}", headers=AUTH_HEADER, timeout=5)
+    assert resp.status_code == 200
+    jsonschema.validate(resp.json(), POST_SCHEMA)
+
+    resp = requests.get(f"{BASE_URL}/posts", headers=AUTH_HEADER, timeout=5)
+    assert resp.status_code == 200
+    jsonschema.validate(resp.json(), POST_LIST_SCHEMA)

@@ -1,48 +1,52 @@
 # 创建帖子接口测试用例设计
 
-## 自动化落地状态
-- 公开 Mock 观察用例：`test_posts.py`，13 条，仅验证请求构造、状态码与响应结构（JSONPlaceholder 不鉴权、不校验、不落库）
-- 本地 Mini 服务业务规则用例：`test_mini_service.py`，10 条，覆盖 401 未认证、403 越权读写、422 参数校验、201/404、过滤列表与 SQLite 落库断言
-- 本表中其余字段类型/长度边界/幂等/并发等场景为设计覆盖，待接入真实业务环境后补充自动化
 ## 接口契约（按真实业务接口设计）
 - 接口：`POST /posts`
 - 鉴权：需要 `Authorization: Bearer <token>`
+- 幂等性：支持 `Idempotency-Key` 请求头，同 key 重放返回首次结果，不新增记录
 - 请求体：
-  - `title`：必填，字符串，长度 1–100
-  - `body`：必填，字符串，长度 1–1000
-  - `userId`：必填，正整数，且用户必须存在
-- 说明：JSONPlaceholder 是 mock 接口，不校验字段、鉴权和用户是否存在；以下用例按真实业务接口契约设计，用于训练测试设计思维。
+  - `title`：必填，字符串，trim 后长度 1–100
+  - `body`：必填，字符串，trim 后长度 1–1000
+  - `userId`：必填，正整数（拒绝字符串、负数、布尔 `true`、浮点 `1.5`），且必须与 Token 对应用户一致
+- 唯一性：同一用户相同 `title` 重复创建返回 `409 Conflict`
+- 说明：JSONPlaceholder 是公开 Mock 接口，不鉴权、不校验字段、不落库。真实业务规则以本地 Flask + SQLite mini 被测服务和自动化用例为准。
 
-## 测试用例
+## 自动化落地状态
 
-| 编号 | 场景分类 | 用例标题 | 前置/请求数据 | 预期状态码 | 预期结果与断言点 |
+- **公开 Mock 观察用例**：`test_posts.py`，共 13 条
+  - 用途：验证请求构造、HTTP 方法、状态码、返回结构、YAML 数据驱动与参数化
+  - 结论边界：JSONPlaceholder 写操作不持久化，不能据此证明真实新增/修改/删除成功
+- **本地 Mini 服务业务规则用例**：`test_mini_service.py`，共 19 条（含参数化展开）
+  - 覆盖：401 未认证、403 越权创建/越权单条读取/越权列表读取/列表隔离、422 必填与边界/弱类型、404、201 落库断言、409 重复冲突、Idempotency-Key 幂等重放、JSON Schema 响应契约
+  - 隔离：每个用例前调用 `/_reset` 清空 `posts` 与 `idempotency_keys`
+- **设计覆盖待真实环境/后续自动化**：JWT 过期与刷新、RBAC 角色权限、真实并发竞态、限流 429、超大请求体 413、Content-Type 415、405 方法不允许、注入/XSS 实际防护、错误响应脱敏等
+
+## 测试用例映射表
+
+| 编号 | 场景分类 | 用例标题 | 输入/条件 | 预期结果 | 自动化状态 |
 |---|---|---|---|---|---|
-| TC-01 | 正常 | 合法参数创建帖子 | 有 token；title="study pytest", body="hello", userId=1 | 201 | 返回 id；title/body/userId 与请求一致 |
-| TC-02 | 正常 | 边界合法长度 | title 1 字符，body 1000 字符，userId=1 | 201 | 创建成功，字段完整 |
-| TC-03 | 必填缺失 | 缺少 title | 只传 body、userId | 400/422 | 返回参数校验错误，提示 title 必填 |
-| TC-04 | 必填缺失 | 缺少 body | 只传 title、userId | 400/422 | 提示 body 必填 |
-| TC-05 | 必填缺失 | 缺少 userId | 只传 title、body | 400/422 | 提示 userId 必填 |
-| TC-06 | 类型错误 | title 传数字 | title=12345 | 400/422 | 提示类型错误 |
-| TC-07 | 类型错误 | userId 传字符串/负数 | userId="abc" 或 -1 | 400/422 | 提示 userId 必须为正整数 |
-| TC-08 | 边界长度 | title 超长 101 字符 | title 长度 101 | 400/422 | 提示长度超限 |
-| TC-09 | 边界长度 | body 超长 1001 字符 | body 长度 1001 | 400/422 | 提示长度超限 |
-| TC-10 | 幂等/重复提交 | 相同参数连续提交两次 | 连续两次相同 title/body/userId | 201 / 409 | 明确业务规则：允许重复或返回冲突；不能产生异常脏数据 |
-| TC-11 | 未授权 | 不带 Token | 无 Authorization 头 | 401 | 返回未认证 |
-| TC-12 | 无权限/无效 Token | 携带过期或伪造 Token | Authorization: Bearer invalid | 401/403 | 拒绝访问 |
-| TC-13 | 资源不存在 | userId 不存在 | userId=999999 | 404/400 | 提示关联用户不存在 |
-| TC-14 | 异常请求体 | 请求体为空对象或非 JSON | `{}` 或格式错误 JSON | 400 | 返回参数错误，不创建数据 |
-| TC-15 | 重复标题（可选业务规则） | 同一用户创建同名帖子 | 同 userId、同 title | 201 / 409 | 按业务规则断言允许或拒绝 |
-| TC-16 | 空白字符串 | title 为空串或纯空格 | `""` / `"   "` | 400/422 | 空白视为无效必填 |
-| TC-17 | 越权 | Token 用户A 传 userId=B | Token(A)+userId=2 | 403 | 防止 IDOR 越权发帖 |
-| TC-18 | 媒体类型错误 | Content-Type 非 JSON | text/plain | 400/415 | 校验请求头解析 |
-| TC-19 | 请求体类型错误 | JSON 为数组或 null | `[]` / `null` | 400 | 必须是对象 |
-| TC-20 | Token 格式错误 | 缺少 Bearer/乱码 | `Authorization: abc` | 401 | 区分未认证与格式错误 |
-| TC-21 | 注入/XSS | title 含 SQL/XSS 字符串 | `' OR 1=1--`、`<script>` | 201或400 | 不能 500，不能执行脚本/SQL |
-| TC-22 | 弱类型校验 | userId 为 true/1.5 | `true` / `1.5` | 400/422 | 必须为正整数 |
-## 设计思路小结
-- 正常路径保证核心功能可用
-- 必填/类型/边界保证参数校验完整
-- 幂等/重复提交防止脏数据和重复写入
-- 401/403 区分“没登录”和“登录但没权限”
-- 404 验证关联资源是否存在
-- 每条用例都要明确状态码和响应字段断言，而不是只看接口不报错
+| TC-01 | 正常 | 合法参数创建帖子 | 有 token；title/body/userId=1 | 201 + 返回字段一致 + SQLite 落库 | 已自动化（local_service） |
+| TC-02 | 正常 | 边界合法长度 | title 1 字符、body 1000 字符 | 201 | 已自动化（local_service） |
+| TC-03 | 必填缺失 | 缺少 title | 只传 body、userId | 422，提示 title | 已自动化（local_service） |
+| TC-04 | 必填缺失 | 缺少 body | 只传 title、userId | 422，提示 body | 已自动化（local_service 参数化） |
+| TC-05 | 必填缺失 | 缺少 userId | 只传 title、body | 422，提示 userId | 已自动化（local_service 参数化） |
+| TC-06 | 类型错误 | title 传非字符串 | title=12345 | 422 | 设计覆盖（待真实环境） |
+| TC-07 | 类型错误 | userId 传字符串/负数/布尔/浮点 | `"abc"` / `-1` / `true` / `1.5` | 422，不落库 | 已自动化（local_service 参数化） |
+| TC-08 | 边界长度 | title 超长 101 | title 长度 101 | 422，提示 title | 已自动化（local_service） |
+| TC-09 | 边界长度 | body 超长 1001 | body 长度 1001 | 422，提示 body | 已自动化（local_service） |
+| TC-10 | 重复提交 | 同一用户相同 title 重复创建 | 连续两次相同 payload | 第二次 409，数据库只有 1 条 | 已自动化（local_service） |
+| TC-11 | 幂等键 | 相同 Idempotency-Key 重放 | 同 key 连续提交两次 | 返回同一 id，数据库只有 1 条 | 已自动化（local_service） |
+| TC-12 | 未授权 | 不带 Token 创建 | 无 Authorization | 401 | 已自动化（local_service） |
+| TC-13 | 未授权 | 不带 Token 查询单条 | 无 Authorization GET /posts/1 | 401 | 已自动化（local_service） |
+| TC-14 | 越权创建 | Token 用户 1 传 userId=2 | 创建接口 userId 不一致 | 403 | 已自动化（local_service） |
+| TC-15 | 越权读取 | 用户 2 读取用户 1 的单条帖子 | 用户 1 建帖，用户 2 GET /posts/{id} | 403 | 已自动化（local_service） |
+| TC-16 | 越权列表 | 按 userId 查询别人帖子 | 用户 1 查 userId=2 | 403 | 已自动化（local_service） |
+| TC-17 | 列表隔离 | 不带 userId 查询列表 | 用户 1、2 各建一条，用户 2 查列表 | 只返回用户 2 数据 | 已自动化（local_service） |
+| TC-18 | 资源不存在 | 查询不存在 ID | GET /posts/999999 | 404 + error 字段 | 已自动化（local_service） |
+| TC-19 | 响应契约 | 创建/单条/列表 JSON Schema | 正常请求后校验返回结构 | 符合 Schema 类型与必填 | 已自动化（local_service） |
+| TC-20 | 空字符串 | title 为空串/纯空格 | `""` / `"   "` | 422 | 设计覆盖（待真实环境） |
+| TC-21 | 协议错误 | Content-Type 非 JSON | `text/plain` | 400/415 | 设计覆盖（待真实环境） |
+| TC-22 | 非对象请求体 | JSON 为数组/null | `[]` / `null` | 400 | 设计覆盖（待真实环境） |
+| TC-23 | 注入/XSS | title 含特殊字符/脚本 | `' OR 1=1--`、`<script>` | 不返回 500，安全处理 | 设计覆盖（待真实环境） |
+| TC-24 | 限流/并发 | 短时间高频提交/并发重放 | 连续快速请求 | 429 或幂等无脏数据 | 设计覆盖（待真实环境） |
+| TC-25 | 方法不允许 | 对 /posts 发不支持方法 | PUT/DELETE | 405 | 设计覆盖（待真实环境） |                                                                                                                                                            
