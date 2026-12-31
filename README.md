@@ -34,8 +34,9 @@ api-test-demo/
 ├── conftest.py                       # Session、base_url、post_api fixture
 ├── test_posts.py                     # 公开 Mock 接口用例（13 条）
 ├── test_mini_service.py              # 本地服务业务规则用例（26 条）
-├── demo_requests.py                  # 最初的单接口练习脚本
-├── sql_practice.py                   # SQL 练习脚本
+├── examples/                         # 练习脚本
+│   ├── demo_requests.py              # 最初的单接口练习脚本
+│   └── sql_practice.py               # SQL 练习脚本
 ├── api-test-demo.postman_collection.json  # Postman 接口集合
 ├── pytest.ini                        # pytest 配置与自定义 marker
 ├── requirements.txt                  # 项目依赖
