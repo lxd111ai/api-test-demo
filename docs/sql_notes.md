@@ -6,7 +6,7 @@
 - 查脏数据：找孤儿数据、重复数据、状态不一致数据
 - 定位问题：接口报错或数据异常时，核对库里的真实状态
 
-对应练习脚本：`sql_practice.py`（使用 SQLite，语法与 MySQL 常用增删改查基本一致）
+对应练习脚本：`examples/sql_practice.py`（使用 SQLite，语法与 MySQL 常用增删改查基本一致）
 
 ---
 

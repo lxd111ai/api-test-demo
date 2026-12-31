@@ -75,17 +75,73 @@ def test_create_post_without_token_returns_401():
 
 
 @allure.story("参数校验")
-@allure.title("缺少 title 返回 422")
-def test_create_post_missing_title_returns_422():
+@allure.title("缺少必填字段返回 422 且不落库")
+@pytest.mark.parametrize(
+    "payload, expected_keyword",
+    [
+        ({"body": "b", "userId": 1}, "title"),
+        ({"title": "a", "userId": 1}, "body"),
+        ({"title": "a", "body": "b"}, "userId"),
+    ],
+    ids=["missing-title", "missing-body", "missing-userId"],
+)
+def test_create_post_missing_required_field_returns_422(payload, expected_keyword):
     resp = requests.post(
         f"{BASE_URL}/posts",
         headers=AUTH_HEADER,
-        json={"body": "b", "userId": 1},
+        json=payload,
+        timeout=5,
+    )
+    assert resp.status_code == 422
+    jsonschema.validate(resp.json(), ERROR_SCHEMA)
+    assert expected_keyword in resp.json()["error"]
+    assert count_posts_in_db() == 0
+
+
+@allure.story("边界场景")
+@allure.title("title/body 合法边界长度创建成功")
+@pytest.mark.parametrize(
+    "title, body",
+    [
+        ("a", "b" * 1000),
+        ("a" * 100, "b"),
+    ],
+    ids=["title-min-body-max", "title-max-body-min"],
+)
+def test_create_post_legal_boundary_lengths_returns_201(title, body):
+    resp = requests.post(
+        f"{BASE_URL}/posts",
+        headers=AUTH_HEADER,
+        json={"title": title, "body": body, "userId": 1},
+        timeout=5,
+    )
+    assert resp.status_code == 201
+    data = resp.json()
+    jsonschema.validate(data, POST_SCHEMA)
+    assert data["title"] == title
+    assert data["body"] == body
+    assert count_posts_in_db() == 1
+
+
+@allure.story("参数校验")
+@allure.title("title 为空、纯空格或非字符串返回 422 且不落库")
+@pytest.mark.parametrize(
+    "title",
+    ["", "   ", 12345],
+    ids=["empty-title", "blank-title", "numeric-title"],
+)
+def test_create_post_invalid_title_returns_422(title):
+    resp = requests.post(
+        f"{BASE_URL}/posts",
+        headers=AUTH_HEADER,
+        json={"title": title, "body": "b", "userId": 1},
         timeout=5,
     )
     assert resp.status_code == 422
     jsonschema.validate(resp.json(), ERROR_SCHEMA)
     assert "title" in resp.json()["error"]
+    assert count_posts_in_db() == 0
+
 
 
 @allure.story("越权")

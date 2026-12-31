@@ -16,8 +16,8 @@
 - **公开 Mock 观察用例**：`test_posts.py`，共 13 条
   - 用途：验证请求构造、HTTP 方法、状态码、返回结构、YAML 数据驱动与参数化
   - 结论边界：JSONPlaceholder 写操作不持久化，不能据此证明真实新增/修改/删除成功
-- **本地 Mini 服务业务规则用例**：`test_mini_service.py`，共 19 条（含参数化展开）
-  - 覆盖：401 未认证、403 越权创建/越权单条读取/越权列表读取/列表隔离、422 必填与边界/弱类型、404、201 落库断言、409 重复冲突、Idempotency-Key 幂等重放、JSON Schema 响应契约
+- **本地 Mini 服务业务规则用例**：`test_mini_service.py`，共 26 条（含参数化展开）
+  - 覆盖：401 未认证、403 越权创建/越权单条读取/越权列表读取/列表隔离、422 必填缺失/合法边界/超长边界/空值与非字符串/弱类型、404、201 落库断言、409 重复冲突、Idempotency-Key 幂等重放、JSON Schema 响应契约
   - 隔离：每个用例前调用 `/_reset` 清空 `posts` 与 `idempotency_keys`
 - **设计覆盖待真实环境/后续自动化**：JWT 过期与刷新、RBAC 角色权限、真实并发竞态、限流 429、超大请求体 413、Content-Type 415、405 方法不允许、注入/XSS 实际防护、错误响应脱敏等
 
@@ -26,11 +26,10 @@
 | 编号 | 场景分类 | 用例标题 | 输入/条件 | 预期结果 | 自动化状态 |
 |---|---|---|---|---|---|
 | TC-01 | 正常 | 合法参数创建帖子 | 有 token；title/body/userId=1 | 201 + 返回字段一致 + SQLite 落库 | 已自动化（local_service） |
-| TC-02 | 正常 | 边界合法长度 | title 1 字符、body 1000 字符 | 201 | 已自动化（local_service） |
-| TC-03 | 必填缺失 | 缺少 title | 只传 body、userId | 422，提示 title | 已自动化（local_service） |
-| TC-04 | 必填缺失 | 缺少 body | 只传 title、userId | 422，提示 body | 已自动化（local_service 参数化） |
-| TC-05 | 必填缺失 | 缺少 userId | 只传 title、body | 422，提示 userId | 已自动化（local_service 参数化） |
-| TC-06 | 类型错误 | title 传非字符串 | title=12345 | 422 | 设计覆盖（待真实环境） |
+| TC-02 | 正常 | 边界合法长度 | title 1 字符 + body 1000 字符；title 100 字符 + body 1 字符 | 201 + 落库 | 已自动化（local_service 参数化） |
+| TC-04 | 必填缺失 | 缺少 body | 只传 title、userId | 422，提示 body，不落库 | 已自动化（local_service 参数化） |
+| TC-05 | 必填缺失 | 缺少 userId | 只传 title、body | 422，提示 userId，不落库 | 已自动化（local_service 参数化） |
+| TC-06 | 类型错误 | title 传非字符串 | title=12345 | 422，不落库 | 已自动化（local_service 参数化） |
 | TC-07 | 类型错误 | userId 传字符串/负数/布尔/浮点 | `"abc"` / `-1` / `true` / `1.5` | 422，不落库 | 已自动化（local_service 参数化） |
 | TC-08 | 边界长度 | title 超长 101 | title 长度 101 | 422，提示 title | 已自动化（local_service） |
 | TC-09 | 边界长度 | body 超长 1001 | body 长度 1001 | 422，提示 body | 已自动化（local_service） |
@@ -44,7 +43,7 @@
 | TC-17 | 列表隔离 | 不带 userId 查询列表 | 用户 1、2 各建一条，用户 2 查列表 | 只返回用户 2 数据 | 已自动化（local_service） |
 | TC-18 | 资源不存在 | 查询不存在 ID | GET /posts/999999 | 404 + error 字段 | 已自动化（local_service） |
 | TC-19 | 响应契约 | 创建/单条/列表 JSON Schema | 正常请求后校验返回结构 | 符合 Schema 类型与必填 | 已自动化（local_service） |
-| TC-20 | 空字符串 | title 为空串/纯空格 | `""` / `"   "` | 422 | 设计覆盖（待真实环境） |
+| TC-20 | 空字符串 | title 为空串/纯空格 | `""` / `"   "` | 422，不落库 | 已自动化（local_service 参数化） |
 | TC-21 | 协议错误 | Content-Type 非 JSON | `text/plain` | 400/415 | 设计覆盖（待真实环境） |
 | TC-22 | 非对象请求体 | JSON 为数组/null | `[]` / `null` | 400 | 设计覆盖（待真实环境） |
 | TC-23 | 注入/XSS | title 含特殊字符/脚本 | `' OR 1=1--`、`<script>` | 不返回 500，安全处理 | 设计覆盖（待真实环境） |
