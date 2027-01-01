@@ -1,6 +1,6 @@
 # API 自动化测试练习项目
 
-基于 JSONPlaceholder 公开接口与本地 Flask + SQLite mini 被测服务，使用 Python + requests + pytest 完成接口自动化测试练习。公开 Mock 接口用例 13 条，本地服务业务规则用例 26 条，合计 39 条。
+基于 JSONPlaceholder 公开接口与本地 Flask + SQLite mini 被测服务，使用 Python + requests + pytest 完成接口自动化测试练习。公开 Mock 接口用例 13 条，本地服务业务规则用例 27 条，合计 40 条。
 
 ## 技术栈
 
@@ -33,13 +33,15 @@ api-test-demo/
 ├── mini_service/app.py               # 本地 Flask + SQLite mini 被测服务
 ├── conftest.py                       # Session、base_url、post_api fixture
 ├── test_posts.py                     # 公开 Mock 接口用例（13 条）
-├── test_mini_service.py              # 本地服务业务规则用例（26 条）
+├── test_mini_service.py              # 本地服务业务规则用例（27 条）
 ├── examples/                         # 练习脚本
 │   ├── demo_requests.py              # 最初的单接口练习脚本
 │   └── sql_practice.py               # SQL 练习脚本
 ├── api-test-demo.postman_collection.json  # Postman 接口集合
 ├── pytest.ini                        # pytest 配置与自定义 marker
 ├── requirements.txt                  # 项目依赖
+├── requirements-dev.txt              # 开发依赖（ruff 等）
+├── pyproject.toml                    # ruff 配置
 └── README.md
 ```
 
@@ -48,7 +50,7 @@ api-test-demo/
 ### 安装依赖
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 ```
 
 ### 公开 Mock 接口用例（13 条）
@@ -66,7 +68,7 @@ $env:API_BASE_URL = "https://your-test-env.example.com"
 python -m pytest test_posts.py -v
 ```
 
-### 本地 mini 服务用例（26 条）
+### 本地 mini 服务用例（27 条）
 
 先在一个终端启动本地被测服务，并保持运行：
 
@@ -93,6 +95,9 @@ python -m pytest test_mini_service.py -o addopts="" -m local_service -v
 | `API_READ_TIMEOUT` | `10` | 读取超时（秒） |
 | `PORT` | `5000` | 本地 mini 服务监听端口 |
 | `MINI_DB_PATH` | `mini_service/posts.db` | 本地 mini 服务 SQLite 数据库路径 |
+| `MINI_BASE_URL` | `http://127.0.0.1:5000` | 本地 mini 服务基础地址 |
+| `MINI_USER1_TOKEN` | `test-token` | 本地 mini 服务用户 1 的 token |
+| `MINI_USER2_TOKEN` | `user2-token` | 本地 mini 服务用户 2 的 token |
 
 ## 覆盖内容
 
@@ -105,7 +110,7 @@ python -m pytest test_mini_service.py -o addopts="" -m local_service -v
 - 查询参数过滤：按 `userId` 过滤并校验列表字段
 - 边界观察：空请求体在 Mock 接口下的实际行为，及与真实业务的差异
 
-本地 mini 服务用例（`test_mini_service.py`，26 条）见下文「本地 mini 被测服务」。
+本地 mini 服务用例（`test_mini_service.py`，27 条）见下文「本地 mini 被测服务」。
 
 说明：JSONPlaceholder 写操作不持久化，公开接口用例用于验证请求构造、HTTP 方法、状态码与返回结构，不能据此证明真实新增/修改/删除成功；真实业务规则以本地 mini 服务用例为准。
 
@@ -125,7 +130,7 @@ python -m pytest test_mini_service.py -o addopts="" -m local_service -v
 ## 持续集成
 
 - push 到 `main` 或向 `main` 提 Pull Request 时，由 GitHub Actions 在 Ubuntu 环境自动触发
-- 自动安装依赖，先运行公开 Mock 接口用例（13 条），再启动本地 mini 服务运行本地用例（26 条）
+- 自动安装依赖，先运行公开 Mock 接口用例（13 条），再启动本地 mini 服务运行本地用例（27 条）
 - 自动生成 Allure HTML 报告；合并到 `main` 后部署到 GitHub Pages
 - 测试结果、报告和 mini 服务日志会作为构建产物上传，方便失败时排查
 
@@ -135,7 +140,7 @@ python -m pytest test_mini_service.py -o addopts="" -m local_service -v
 
 公开的 JSONPlaceholder 是 Mock 接口，不鉴权、不校验字段、不落库，因此 401/403/422、越权、幂等和数据库副作用此前只停留在用例设计中。为把这些规则落地为可执行自动化测试，项目内新增了本地 Flask + SQLite mini 被测服务。启动与运行方式见上文「环境配置与运行」。
 
-### 服务能力与覆盖场景（本地用例共 26 条）
+### 服务能力与覆盖场景（本地用例共 27 条）
 
 - **401 未认证**：未携带或携带无效 `Authorization: Bearer <token>` 返回 401
 - **403 越权**：创建时 Token 用户与请求体 `userId` 不一致、查询他人单条帖子、按 `userId` 过滤查询他人数据，均返回 403

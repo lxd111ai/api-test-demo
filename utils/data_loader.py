@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import yaml
 
 DATA_DIR = Path(__file__).parent.parent / "data"
