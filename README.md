@@ -40,6 +40,8 @@ api-test-demo/
 ├── api-test-demo.postman_collection.json  # Postman 接口集合
 ├── pytest.ini                        # pytest 配置与自定义 marker
 ├── requirements.txt                  # 项目依赖
+├── requirements-dev.txt              # 开发依赖（ruff 等）
+├── pyproject.toml                    # ruff 配置
 └── README.md
 ```
 
@@ -48,7 +50,7 @@ api-test-demo/
 ### 安装依赖
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 ```
 
 ### 公开 Mock 接口用例（13 条）

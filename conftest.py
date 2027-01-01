@@ -6,6 +6,7 @@ from urllib3.util.retry import Retry
 from api.post_api import PostApi
 from config.settings import get_base_url, get_timeout
 
+
 @pytest.fixture(scope="session")
 def post_api(session, base_url):
     return PostApi(session, base_url, timeout=get_timeout())
