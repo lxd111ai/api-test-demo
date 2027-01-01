@@ -93,6 +93,9 @@ python -m pytest test_mini_service.py -o addopts="" -m local_service -v
 | `API_READ_TIMEOUT` | `10` | 读取超时（秒） |
 | `PORT` | `5000` | 本地 mini 服务监听端口 |
 | `MINI_DB_PATH` | `mini_service/posts.db` | 本地 mini 服务 SQLite 数据库路径 |
+| `MINI_BASE_URL` | `http://127.0.0.1:5000` | 本地 mini 服务基础地址 |
+| `MINI_USER1_TOKEN` | `test-token` | 本地 mini 服务用户 1 的 token |
+| `MINI_USER2_TOKEN` | `user2-token` | 本地 mini 服务用户 2 的 token |
 
 ## 覆盖内容
 

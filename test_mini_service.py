@@ -7,16 +7,22 @@ import jsonschema
 import pytest
 import requests
 
-BASE_URL = "http://127.0.0.1:5000"
+from config.settings import (
+    get_mini_base_url,
+    get_mini_user1_token,
+    get_mini_user2_token,
+)
+
 DB_PATH = Path(
     os.getenv(
         "MINI_DB_PATH",
         Path(__file__).resolve().parent / "mini_service" / "posts.db",
     )
 ).resolve()
+BASE_URL = get_mini_base_url()
 
-AUTH_HEADER = {"Authorization": "Bearer test-token"}    # 用户 1
-USER2_HEADER = {"Authorization": "Bearer user2-token"}  # 用户 2
+AUTH_HEADER = {"Authorization": f"Bearer {get_mini_user1_token()}"}    # 用户 1
+USER2_HEADER = {"Authorization": f"Bearer {get_mini_user2_token()}"}  # 用户 2
 
 POST_SCHEMA = {
     "type": "object",
