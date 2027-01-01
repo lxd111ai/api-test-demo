@@ -254,6 +254,10 @@ def list_posts():
         200,
     )
 
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok"}), 200
+
 
 @app.route("/_reset", methods=["POST"])
 def reset():

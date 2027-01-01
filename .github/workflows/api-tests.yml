@@ -58,8 +58,8 @@ jobs:
           nohup python mini_service/app.py > mini_service.log 2>&1 &
           echo "Waiting for mini service..."
           for i in $(seq 1 20); do
-            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5000/posts || true)
-            if [ "$code" != "000" ]; then
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:5000/health || true)
+            if [ "$code" = "200" ]; then
               echo "Mini service is up (HTTP $code)"
               exit 0
             fi

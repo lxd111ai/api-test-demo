@@ -338,3 +338,11 @@ def test_response_payload_matches_json_schema(mini_api):
     resp = mini_api.list_posts(headers=AUTH_HEADER)
     assert resp.status_code == 200
     jsonschema.validate(resp.json(), POST_LIST_SCHEMA)
+
+
+@allure.story("健康检查")
+@allure.title("GET /health 返回 200 且状态为 ok")
+def test_health_check_returns_ok(mini_api):
+    resp = mini_api.session.get(f"{BASE_URL}/health", timeout=5)
+    assert resp.status_code == 200
+    assert resp.json() == {"status": "ok"}
