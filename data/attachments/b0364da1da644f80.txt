@@ -1,0 +1,1 @@
+INFO     api-test:post_api.py:17 GET /posts -> 200

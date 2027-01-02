@@ -1,0 +1,2 @@
+2027-01-02 10:09:45,862 | INFO | api-test | POST /_reset -> 200
+2027-01-02 10:09:45,864 | INFO | api-test | POST /posts -> 422

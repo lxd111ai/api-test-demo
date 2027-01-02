@@ -1,0 +1,11 @@
+2027-01-02 10:09:45,894 | INFO | api-test | POST /_reset -> 200
+2027-01-02 10:09:45,907 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,907 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,908 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,909 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,909 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,910 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,911 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,912 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,912 | INFO | api-test | POST /posts -> 201
+2027-01-02 10:09:45,914 | INFO | api-test | POST /posts -> 201
