@@ -1,10 +1,13 @@
 import os
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 
 import allure
 import jsonschema
 import pytest
+import requests
 
 from api.mini_post_api import MiniPostApi
 from config.settings import (
@@ -346,3 +349,50 @@ def test_health_check_returns_ok(mini_api):
     resp = mini_api.session.get(f"{BASE_URL}/health", timeout=5)
     assert resp.status_code == 200
     assert resp.json() == {"status": "ok"}
+
+
+
+def _concurrent_create(payload, headers_list):
+    """用屏障让所有线程同时发出创建请求，返回响应列表。"""
+    barrier = Barrier(len(headers_list))
+
+    def create_once(headers):
+        with requests.Session() as session:
+            session.trust_env = False
+            api = MiniPostApi(session, BASE_URL, timeout=get_timeout())
+            barrier.wait(timeout=10)
+            return api.create_post(payload, headers=headers)
+
+    with ThreadPoolExecutor(max_workers=len(headers_list)) as executor:
+        return list(executor.map(create_once, headers_list))
+
+
+@allure.story("并发幂等")
+@allure.title("相同 Idempotency-Key 并发 10 次只创建一条")
+def test_concurrent_same_idempotency_key_creates_one_post(mini_api):
+    payload = {"title": "concurrent-idem", "body": "body", "userId": 1}
+    headers = {**AUTH_HEADER, "Idempotency-Key": "idem-concurrent-001"}
+
+    responses = _concurrent_create(payload, [headers] * 10)
+    statuses = [resp.status_code for resp in responses]
+
+    assert statuses == [201] * 10, f"实际状态码: {statuses}"
+    ids = {resp.json()["id"] for resp in responses}
+    assert len(ids) == 1, f"返回了多个 id: {ids}"
+    assert count_posts_in_db() == 1
+
+
+@allure.story("并发冲突")
+@allure.title("相同 title 不同 key 并发 10 次只有一个成功")
+def test_concurrent_same_title_only_one_succeeds(mini_api):
+    payload = {"title": "concurrent-dup", "body": "body", "userId": 1}
+    headers_list = [
+        {**AUTH_HEADER, "Idempotency-Key": f"idem-concurrent-{i}"}
+        for i in range(10)
+    ]
+
+    responses = _concurrent_create(payload, headers_list)
+    statuses = sorted(resp.status_code for resp in responses)
+
+    assert statuses == [201] + [409] * 9, f"实际状态码: {statuses}"
+    assert count_posts_in_db() == 1

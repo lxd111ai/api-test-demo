@@ -21,7 +21,8 @@ app.json.ensure_ascii = False
 
 def get_db():
     if "db" not in g:
-        conn = sqlite3.connect(DB_PATH)
+        conn = sqlite3.connect(DB_PATH, timeout=10)
+        conn.execute("PRAGMA busy_timeout = 10000")
         conn.row_factory = sqlite3.Row
         g.db = conn
     return g.db
@@ -54,6 +55,12 @@ def init_db():
             post_id INTEGER NOT NULL,
             PRIMARY KEY (key, user_id)
         )
+        """
+    )
+    conn.execute(
+        """
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_posts_user_title
+        ON posts (user_id, title)
         """
     )
     conn.commit()
@@ -110,9 +117,8 @@ def create_post():
     db = get_db()
     idem_key = request.headers.get("Idempotency-Key")
 
-    # 幂等键命中：返回首次创建结果，不新增记录
-    if idem_key:
-        row = db.execute(
+    def find_by_idempotency_key():
+        return db.execute(
             """
             SELECT p.id, p.user_id, p.title, p.body
             FROM idempotency_keys k
@@ -121,45 +127,80 @@ def create_post():
             """,
             (idem_key, current_user_id),
         ).fetchone()
-        if row is not None:
+
+    def post_response(row):
+        return (
+            jsonify(
+                {
+                    "id": row["id"],
+                    "userId": row["user_id"],
+                    "title": row["title"],
+                    "body": row["body"],
+                }
+            ),
+            201,
+        )
+
+    # BEGIN IMMEDIATE 立即获取写锁，让并发创建串行执行，
+    # 避免多个请求同时通过「查 key / 查 title」检查
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        if idem_key:
+            row = find_by_idempotency_key()
+            if row is not None:
+                db.rollback()
+                return post_response(row)
+
+        existing = db.execute(
+            "SELECT id FROM posts WHERE user_id = ? AND title = ?",
+            (current_user_id, title),
+        ).fetchone()
+        if existing is not None:
+            db.rollback()
             return (
                 jsonify(
                     {
-                        "id": row["id"],
-                        "userId": row["user_id"],
-                        "title": row["title"],
-                        "body": row["body"],
+                        "error": (
+                            "conflict: post with same title "
+                            "already exists for this user"
+                        )
                     }
                 ),
-                201,
+                409,
             )
 
-    # 同一用户相同 title 重复创建 -> 409
-    existing = db.execute(
-        "SELECT id FROM posts WHERE user_id = ? AND title = ?",
-        (current_user_id, title),
-    ).fetchone()
-    if existing is not None:
+        cursor = db.execute(
+            "INSERT INTO posts (user_id, title, body) VALUES (?, ?, ?)",
+            (current_user_id, title, body),
+        )
+        post_id = cursor.lastrowid
+
+        if idem_key:
+            db.execute(
+                "INSERT INTO idempotency_keys (key, user_id, post_id) "
+                "VALUES (?, ?, ?)",
+                (idem_key, current_user_id, post_id),
+            )
+
+        db.commit()
+    except sqlite3.IntegrityError:
+        # 唯一约束兜底：回滚后回查，同 key 返回首次结果，否则 409
+        db.rollback()
+        if idem_key:
+            row = find_by_idempotency_key()
+            if row is not None:
+                return post_response(row)
         return (
             jsonify(
-                {"error": "conflict: post with same title already exists for this user"}
+                {
+                    "error": (
+                        "conflict: post with same title "
+                        "already exists for this user"
+                    )
+                }
             ),
             409,
         )
-
-    cursor = db.execute(
-        "INSERT INTO posts (user_id, title, body) VALUES (?, ?, ?)",
-        (current_user_id, title, body),
-    )
-    post_id = cursor.lastrowid
-
-    if idem_key:
-        db.execute(
-            "INSERT INTO idempotency_keys (key, user_id, post_id) VALUES (?, ?, ?)",
-            (idem_key, current_user_id, post_id),
-        )
-
-    db.commit()
 
     return (
         jsonify(
